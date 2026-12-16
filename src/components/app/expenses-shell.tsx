@@ -1,20 +1,23 @@
 "use client";
 
 import { useDeferredValue, useState } from "react";
-import { Plus, ReceiptText, Search } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, Plus, ReceiptText, Search, Tags } from "lucide-react";
+import { ExpenseCategoriesModal, VoidExpenseModal } from "@/components/app/expense-modals";
 import { ExpenseForm } from "@/components/forms/expense-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { Panel } from "@/components/ui/panel";
-import type { ExpenseRecord, LookupOption } from "@/lib/domain";
+import type { AppRole, ExpenseRecord, LookupOption, ProductCategoryRecord } from "@/lib/domain";
 import { useQuickCreate } from "@/lib/hooks/use-quick-create";
-import { formatCurrency, formatDate, sumBy } from "@/lib/utils";
+import { formatCurrency, formatDate, getBusinessMonth, shiftMonth, sumBy } from "@/lib/utils";
 
 type ExpensesShellProps = {
   expenses: ExpenseRecord[];
   categories: LookupOption[];
+  allCategories: ProductCategoryRecord[];
+  role: AppRole;
 };
 
 function sortExpenses(list: ExpenseRecord[]) {
@@ -66,7 +69,12 @@ function NewExpenseModal({
   );
 }
 
-export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
+export function ExpensesShell({ expenses, categories, allCategories, role }: ExpensesShellProps) {
+  const isAdmin = role === "admin";
+  /** Mes visible (yyyy-MM); null = todos. */
+  const [month, setMonth] = useState<string | null>(() => getBusinessMonth().month);
+  const [voiding, setVoiding] = useState<ExpenseRecord | null>(null);
+  const [managingCategories, setManagingCategories] = useState(false);
   const [search, setSearch] = useState("");
   const [expenseRecords, setExpenseRecords] = useState(() => sortExpenses(expenses));
   const deferredSearch = useDeferredValue(search);
@@ -79,7 +87,11 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
     setExpenseRecords(sortExpenses(expenses));
   }
 
-  const filteredExpenses = expenseRecords.filter((expense) => {
+  const monthExpenses = month
+    ? expenseRecords.filter((expense) => expense.expenseDate.startsWith(month))
+    : expenseRecords;
+  // Al buscar se miran todos los meses; sin búsqueda, solo el mes visible.
+  const filteredExpenses = (hasSearchQuery ? expenseRecords : monthExpenses).filter((expense) => {
     const query = deferredSearch.toLowerCase();
     return (
       expense.concept.toLowerCase().includes(query) ||
@@ -87,14 +99,49 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
       expense.supplierName?.toLowerCase().includes(query)
     );
   });
-  const activeExpenses = expenseRecords.filter((expense) => !expense.isVoided);
+  const activeExpenses = monthExpenses.filter((expense) => !expense.isVoided);
 
   return (
     <div className="page-grid">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            aria-label="Mes anterior"
+            onClick={() => setMonth(shiftMonth(month ?? getBusinessMonth().month, -1))}
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </Button>
+          <p className="min-w-36 text-center text-base font-semibold first-letter:uppercase" aria-live="polite">
+            {month ? formatDate(`${month}-01`, "MMMM yyyy") : "Todos los meses"}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-label="Mes siguiente"
+            onClick={() => setMonth(shiftMonth(month ?? getBusinessMonth().month, 1))}
+          >
+            <ChevronRight className="h-5 w-5" />
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => setMonth(month ? null : getBusinessMonth().month)}>
+            {month ? "Ver todos" : "Este mes"}
+          </Button>
+        </div>
+        {isAdmin ? (
+          <Button type="button" variant="secondary" onClick={() => setManagingCategories(true)}>
+            <Tags className="h-4 w-4" />
+            Categorías
+          </Button>
+        ) : null}
+      </div>
+
       <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
         <div className="grid grid-cols-2 gap-3 md:max-w-xl">
           <Panel className="col-span-2 p-3.5 sm:p-4">
-            <p className="text-[13px] font-medium text-[var(--ink-2)]">Total registrado</p>
+            <p className="text-[13px] font-medium text-[var(--ink-2)]">
+              {month ? "Total del mes" : "Total registrado"}
+            </p>
             <p className="font-[family-name:var(--font-heading)] text-2xl font-semibold tabular-nums">
               {formatCurrency(sumBy(activeExpenses, (expense) => expense.amount))}
             </p>
@@ -116,6 +163,8 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
           categories={categories}
           onExpenseCreated={(expense) => {
             setExpenseRecords((current) => upsertExpense(current, expense));
+            // Si se cargó con fecha de otro mes, se muestra ese mes para que no "desaparezca".
+            setMonth((current) => (current ? expense.expenseDate.slice(0, 7) : null));
           }}
         />
       </div>
@@ -126,7 +175,7 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar concepto, categoría o proveedor"
+            placeholder="Buscar en todos los meses"
             aria-label="Buscar gastos"
             className="min-w-0 flex-1 bg-transparent text-base placeholder:text-[#958d84]"
           />
@@ -136,11 +185,15 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
           {filteredExpenses.length === 0 ? (
             <div>
               <EmptyState
-                title={hasSearchQuery ? "No encontramos gastos" : "Todavía no hay gastos"}
+                title={
+                  hasSearchQuery ? "No encontramos gastos" : month ? "Sin gastos este mes" : "Todavía no hay gastos"
+                }
                 description={
                   hasSearchQuery
                     ? "Probá con otro término de búsqueda o registrá un nuevo gasto."
-                    : "Cargá un gasto manual o registrá una compra de insumos para empezar a ver movimientos."
+                    : month
+                      ? "Cambiá de mes o tocá Ver todos."
+                      : "Cargá un gasto manual o registrá una compra de insumos para empezar a ver movimientos."
                 }
                 icon={ReceiptText}
               />
@@ -176,6 +229,17 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
                     {expense.supplierName ? (
                       <p className="text-sm text-[var(--muted)]">Proveedor: {expense.supplierName}</p>
                     ) : null}
+
+                    {expense.isVoided && expense.voidReason ? (
+                      <p className="text-sm text-[var(--muted)]">Motivo de anulación: {expense.voidReason}</p>
+                    ) : null}
+
+                    {isAdmin && expense.source === "manual" && !expense.isVoided ? (
+                      <Button type="button" variant="ghost" className="text-[var(--danger)]" onClick={() => setVoiding(expense)}>
+                        <Ban className="h-4 w-4" />
+                        Anular
+                      </Button>
+                    ) : null}
                   </article>
                 ))}
               </div>
@@ -190,6 +254,7 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
                       <th className="px-4 py-3 font-medium">Origen</th>
                       <th className="px-4 py-3 font-medium">Proveedor</th>
                       <th className="px-4 py-3 font-medium">Monto</th>
+                      {isAdmin ? <th className="px-4 py-3" /> : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -200,6 +265,9 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
                           <p className="font-semibold">{expense.concept}</p>
                           {expense.notes ? (
                             <p className="text-xs text-[var(--muted)]">{expense.notes}</p>
+                          ) : null}
+                          {expense.isVoided && expense.voidReason ? (
+                            <p className="text-xs text-[var(--muted)]">Motivo de anulación: {expense.voidReason}</p>
                           ) : null}
                         </td>
                         <td className="px-4 py-4">
@@ -215,6 +283,16 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
                         <td className="px-4 py-4 font-semibold tabular-nums">
                           {formatCurrency(expense.amount)}
                         </td>
+                        {isAdmin ? (
+                          <td className="px-4 py-4 text-right">
+                            {expense.source === "manual" && !expense.isVoided ? (
+                              <Button type="button" variant="ghost" className="text-[var(--danger)]" onClick={() => setVoiding(expense)}>
+                                <Ban className="h-4 w-4" />
+                                Anular
+                              </Button>
+                            ) : null}
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>
@@ -224,6 +302,17 @@ export function ExpensesShell({ expenses, categories }: ExpensesShellProps) {
           )}
         </div>
       </div>
+
+      {voiding ? (
+        <VoidExpenseModal
+          expense={voiding}
+          onClose={() => setVoiding(null)}
+          onVoided={(expense) => setExpenseRecords((current) => upsertExpense(current, expense))}
+        />
+      ) : null}
+      {managingCategories ? (
+        <ExpenseCategoriesModal categories={allCategories} onClose={() => setManagingCategories(false)} />
+      ) : null}
     </div>
   );
 }
