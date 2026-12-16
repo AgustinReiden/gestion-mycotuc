@@ -7,6 +7,7 @@ import {
   formatMonthLabel,
   getBusinessMonth,
   parseCalendarDate,
+  shiftMonth,
   toBusinessDateISO,
   todayISO,
 } from "../src/lib/utils";
@@ -124,5 +125,12 @@ describe("escapeLikePattern", () => {
   it("deja intacto el texto sin comodines", () => {
     expect(escapeLikePattern("Cliente N/A")).toBe("Cliente N/A");
     expect(escapeLikePattern("")).toBe("");
+  });
+});
+
+describe("shiftMonth", () => {
+  it("cruza de año en las dos direcciones", () => {
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
   });
 });

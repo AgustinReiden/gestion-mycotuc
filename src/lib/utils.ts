@@ -130,6 +130,12 @@ export function formatMonthLabel(date = new Date()) {
   return formatDate(getBusinessMonth(date).start, "MMMM yyyy");
 }
 
+/** Mes `yyyy-MM` corrido `delta` meses. */
+export function shiftMonth(month: string, delta: number) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, monthNumber - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
 export function toNumber(value: unknown) {
   if (typeof value === "number") {
     return Number.isFinite(value) ? value : 0;

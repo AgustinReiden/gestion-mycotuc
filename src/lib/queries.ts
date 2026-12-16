@@ -586,12 +586,32 @@ export async function getSalesData() {
   };
 }
 
+/** Todas las categorias de gasto, tambien las inactivas (para administrarlas). */
+const getExpenseCategoriesData = cache(async () =>
+  runUserCachedQuery({
+    key: ["expense-categories-data"],
+    query: async (supabase) => {
+      const { data, error } = await supabase.from("expense_categories").select("id, name, is_active").order("name");
+      if (error) throw error;
+      return (data ?? []).map(mapProductCategory);
+    },
+    revalidate: 900,
+    tags: [CACHE_TAGS.lookups],
+  }),
+);
+
 export async function getExpensesData() {
-  const [expenses, lookup] = await Promise.all([getExpensesRecordsData(), getLookupData()]);
+  const [expenses, allCategories, role] = await Promise.all([
+    getExpensesRecordsData(),
+    getExpenseCategoriesData(),
+    getCurrentRole(),
+  ]);
 
   return {
     expenses,
-    categories: lookup.categories,
+    categories: allCategories.filter((category) => category.isActive),
+    allCategories,
+    role,
   };
 }
 

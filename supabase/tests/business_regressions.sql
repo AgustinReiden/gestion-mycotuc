@@ -626,6 +626,46 @@ begin
   perform pg_temp.check_that(pg_temp.scale_rows(jsonb_build_array(pg_temp.item(v_pa, 1), pg_temp.item(v_pb, 1), pg_temp.item(v_pc, 1))) = 0,
     'una categoria desactivada deja sin efecto su escala'); n := n + 1;
 
+  -- ---------------------------------------------------------------- gastos: anulacion y categorias
+  declare
+    v_ecat public.expense_categories;
+    v_exp public.expenses;
+    v_insumos uuid;
+  begin
+    select id into v_insumos from public.expense_categories where lower(name) = 'insumos';
+
+    perform pg_temp.as_user(v_admin);
+    v_ecat := public.save_expense_category(jsonb_build_object('name', 'Gasto Test'));
+    perform pg_temp.check_that(v_ecat.is_active, 'el admin crea una categoria de gasto activa'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails($q$ select public.save_expense_category('{"name":"gasto test"}') $q$),
+      'no se repite el nombre de una categoria de gasto'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.save_expense_category(jsonb_build_object('id',%L,'name','Materia prima')) $q$, v_insumos)),
+      'la categoria Insumos no se renombra'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.save_expense_category(jsonb_build_object('id',%L,'name','Insumos','isActive',false)) $q$, v_insumos)),
+      'la categoria Insumos no se desactiva'); n := n + 1;
+
+    v_exp := public.create_manual_expense(jsonb_build_object('concept', 'Gasto a anular', 'categoryId', v_ecat.id, 'amount', 500));
+
+    perform pg_temp.as_user(v_oper);
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.void_manual_expense(jsonb_build_object('id',%L,'reason','error de carga')) $q$, v_exp.id)),
+      'un operador no anula gastos'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails($q$ select public.save_expense_category('{"name":"Otra mas"}') $q$),
+      'un operador no administra categorias de gasto'); n := n + 1;
+
+    perform pg_temp.as_user(v_admin);
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.void_manual_expense(jsonb_build_object('id',%L,'reason','  ')) $q$, v_exp.id)),
+      'anular un gasto exige motivo'); n := n + 1;
+    v_exp := public.void_manual_expense(jsonb_build_object('id', v_exp.id, 'reason', 'error de carga'));
+    perform pg_temp.check_that(v_exp.voided_at is not null and v_exp.voided_by = v_admin and v_exp.void_reason = 'error de carga',
+      'el gasto anulado guarda fecha, usuario y motivo'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.void_manual_expense(jsonb_build_object('id',%L,'reason','otra vez')) $q$, v_exp.id)),
+      'un gasto anulado no se vuelve a anular'); n := n + 1;
+
+    select id into v_exp.id from public.expenses where source = 'purchase' and voided_at is null limit 1;
+    perform pg_temp.check_that(v_exp.id is not null and pg_temp.fails(format($q$ select public.void_manual_expense(jsonb_build_object('id',%L,'reason','error de carga')) $q$, v_exp.id)),
+      'un gasto de compra no se anula a mano'); n := n + 1;
+  end;
+
   raise exception 'PASS: % verificaciones OK (transaccion revertida, no queda nada) [intento real: %]', n, v_text;
 end
 $$;

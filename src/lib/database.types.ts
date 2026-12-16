@@ -1220,6 +1220,14 @@ export type Database = {
         Args: { payload: Json };
         Returns: Database["public"]["Tables"]["category_price_scales"]["Row"];
       };
+      void_manual_expense: {
+        Args: { payload: Json };
+        Returns: Database["public"]["Tables"]["expenses"]["Row"];
+      };
+      save_expense_category: {
+        Args: { payload: Json };
+        Returns: Database["public"]["Tables"]["expense_categories"]["Row"];
+      };
       save_product_category: {
         Args: { payload: Json };
         Returns: Database["public"]["Tables"]["product_categories"]["Row"];

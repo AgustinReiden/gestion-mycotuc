@@ -166,7 +166,7 @@ export function CategoryScaleForm({
                         type="number"
                         inputMode="decimal"
                         min="0.01"
-                        step="1"
+                        step="0.01"
                       />
                     )}
                   />
