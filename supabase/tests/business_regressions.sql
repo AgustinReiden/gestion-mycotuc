@@ -630,6 +630,10 @@ begin
   declare
     v_ecat public.expense_categories;
     v_exp public.expenses;
+    v_exp2 public.expenses;
+    v_ecat2 public.expense_categories;
+    v_ecat3 public.expense_categories;
+    v_exp_purchase uuid;
     v_insumos uuid;
   begin
     select id into v_insumos from public.expense_categories where lower(name) = 'insumos';
@@ -664,6 +668,55 @@ begin
     select id into v_exp.id from public.expenses where source = 'purchase' and voided_at is null limit 1;
     perform pg_temp.check_that(v_exp.id is not null and pg_temp.fails(format($q$ select public.void_manual_expense(jsonb_build_object('id',%L,'reason','error de carga')) $q$, v_exp.id)),
       'un gasto de compra no se anula a mano'); n := n + 1;
+
+    -- editar un gasto manual
+    v_exp2 := public.create_manual_expense(jsonb_build_object('concept', 'Gasto a editar', 'categoryId', v_ecat.id, 'amount', 700, 'notes', 'nota vieja'));
+    v_ecat2 := public.save_expense_category(jsonb_build_object('name', 'Gasto Test 2'));
+
+    perform pg_temp.as_user(v_oper);
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Cambiado','categoryId',%L,'amount',800)) $q$, v_exp2.id, v_ecat.id)),
+      'un operador no edita gastos'); n := n + 1;
+
+    perform pg_temp.as_user(v_admin);
+    v_exp := public.update_manual_expense(jsonb_build_object('id', v_exp2.id, 'concept', '  Gasto editado ', 'expenseDate', '2026-01-15',
+      'categoryId', v_ecat2.id, 'amount', 1234.5, 'notes', 'nota nueva'));
+    perform pg_temp.check_that(v_exp.concept = 'Gasto editado' and v_exp.expense_date = date '2026-01-15' and v_exp.category_id = v_ecat2.id
+      and v_exp.amount = 1234.5 and v_exp.notes = 'nota nueva' and v_exp.source = 'manual' and v_exp.voided_at is null,
+      'el admin edita concepto, fecha, categoria, monto y notas de un gasto manual'); n := n + 1;
+    v_exp := public.update_manual_expense(jsonb_build_object('id', v_exp2.id, 'concept', 'Gasto editado', 'categoryId', v_ecat2.id, 'amount', 1234.5, 'notes', '  '));
+    perform pg_temp.check_that(v_exp.notes is null and v_exp.expense_date = date '2026-01-15',
+      'editar sin fecha la conserva y las notas vacias quedan en null'); n := n + 1;
+
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Gasto editado','categoryId',%L,'amount',0)) $q$, v_exp2.id, v_ecat2.id)),
+      'editar un gasto con monto cero falla'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Gasto editado','categoryId',%L,'amount',-5)) $q$, v_exp2.id, v_ecat2.id)),
+      'editar un gasto con monto negativo falla'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','x','categoryId',%L,'amount',10)) $q$, v_exp2.id, v_ecat2.id)),
+      'editar un gasto con concepto demasiado corto falla'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Gasto editado','categoryId',%L,'amount',10)) $q$, v_exp2.id, gen_random_uuid())),
+      'editar un gasto con una categoria inexistente falla'); n := n + 1;
+
+    v_ecat3 := public.save_expense_category(jsonb_build_object('name', 'Gasto Test Inactiva', 'isActive', false));
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Gasto editado','categoryId',%L,'amount',10)) $q$, v_exp2.id, v_ecat3.id)),
+      'editar un gasto hacia una categoria inactiva falla'); n := n + 1;
+
+    -- si la categoria del gasto se desactiva despues, se puede seguir editando sin cambiarla
+    v_ecat2 := public.save_expense_category(jsonb_build_object('id', v_ecat2.id, 'name', 'Gasto Test 2', 'isActive', false));
+    v_exp := public.update_manual_expense(jsonb_build_object('id', v_exp2.id, 'concept', 'Gasto editado otra vez', 'categoryId', v_ecat2.id, 'amount', 99));
+    perform pg_temp.check_that(v_exp.concept = 'Gasto editado otra vez' and v_exp.amount = 99 and v_exp.category_id = v_ecat2.id,
+      'se edita un gasto cuya categoria se desactivo si la categoria no cambia'); n := n + 1;
+
+    -- un gasto de compra no se edita
+    select id into v_exp_purchase from public.expenses where source = 'purchase' and voided_at is null limit 1;
+    perform pg_temp.check_that(v_exp_purchase is not null and pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Cambiado','categoryId',%L,'amount',10)) $q$, v_exp_purchase, v_ecat.id)),
+      'un gasto de compra no se edita'); n := n + 1;
+
+    -- un gasto anulado no se edita
+    v_exp := public.void_manual_expense(jsonb_build_object('id', v_exp2.id, 'reason', 'error de carga'));
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Cambiado','categoryId',%L,'amount',10)) $q$, v_exp2.id, v_ecat.id)),
+      'un gasto anulado no se edita'); n := n + 1;
+    perform pg_temp.check_that(pg_temp.fails(format($q$ select public.update_manual_expense(jsonb_build_object('id',%L,'concept','Cambiado','categoryId',%L,'amount',10)) $q$, gen_random_uuid(), v_ecat.id)),
+      'editar un gasto inexistente falla'); n := n + 1;
   end;
 
   raise exception 'PASS: % verificaciones OK (transaccion revertida, no queda nada) [intento real: %]', n, v_text;

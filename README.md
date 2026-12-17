@@ -49,6 +49,7 @@ Archivos SQL del proyecto:
 - `supabase/migrations/20261105130000_category_management.sql` (categorias editables y Hongos Secos)
 - `supabase/migrations/20261105140000_category_price_scales.sql` (escalas por categoria en la venta)
 - `supabase/migrations/20261216120000_expense_void_and_categories.sql` (anular gastos manuales y categorias de gasto)
+- `supabase/migrations/20261217120000_update_manual_expense.sql` (editar gastos manuales)
 - `supabase/seed/seed.sql`
 
 ## Desarrollo local

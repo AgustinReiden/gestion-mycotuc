@@ -1,8 +1,8 @@
 "use client";
 
 import { useDeferredValue, useState } from "react";
-import { Ban, ChevronLeft, ChevronRight, Plus, ReceiptText, Search, Tags } from "lucide-react";
-import { ExpenseCategoriesModal, VoidExpenseModal } from "@/components/app/expense-modals";
+import { Ban, ChevronLeft, ChevronRight, Pencil, Plus, ReceiptText, Search, Tags } from "lucide-react";
+import { EditExpenseModal, ExpenseCategoriesModal, VoidExpenseModal } from "@/components/app/expense-modals";
 import { ExpenseForm } from "@/components/forms/expense-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,7 @@ export function ExpensesShell({ expenses, categories, allCategories, role }: Exp
   const isAdmin = role === "admin";
   /** Mes visible (yyyy-MM); null = todos. */
   const [month, setMonth] = useState<string | null>(() => getBusinessMonth().month);
+  const [editing, setEditing] = useState<ExpenseRecord | null>(null);
   const [voiding, setVoiding] = useState<ExpenseRecord | null>(null);
   const [managingCategories, setManagingCategories] = useState(false);
   const [search, setSearch] = useState("");
@@ -235,10 +236,16 @@ export function ExpensesShell({ expenses, categories, allCategories, role }: Exp
                     ) : null}
 
                     {isAdmin && expense.source === "manual" && !expense.isVoided ? (
-                      <Button type="button" variant="ghost" className="text-[var(--danger)]" onClick={() => setVoiding(expense)}>
-                        <Ban className="h-4 w-4" />
-                        Anular
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="ghost" onClick={() => setEditing(expense)}>
+                          <Pencil className="h-4 w-4" />
+                          Editar
+                        </Button>
+                        <Button type="button" variant="ghost" className="text-[var(--danger)]" onClick={() => setVoiding(expense)}>
+                          <Ban className="h-4 w-4" />
+                          Anular
+                        </Button>
+                      </div>
                     ) : null}
                   </article>
                 ))}
@@ -286,10 +293,16 @@ export function ExpensesShell({ expenses, categories, allCategories, role }: Exp
                         {isAdmin ? (
                           <td className="px-4 py-4 text-right">
                             {expense.source === "manual" && !expense.isVoided ? (
-                              <Button type="button" variant="ghost" className="text-[var(--danger)]" onClick={() => setVoiding(expense)}>
-                                <Ban className="h-4 w-4" />
-                                Anular
-                              </Button>
+                              <div className="flex justify-end gap-1">
+                                <Button type="button" variant="ghost" onClick={() => setEditing(expense)}>
+                                  <Pencil className="h-4 w-4" />
+                                  Editar
+                                </Button>
+                                <Button type="button" variant="ghost" className="text-[var(--danger)]" onClick={() => setVoiding(expense)}>
+                                  <Ban className="h-4 w-4" />
+                                  Anular
+                                </Button>
+                              </div>
                             ) : null}
                           </td>
                         ) : null}
@@ -303,6 +316,20 @@ export function ExpensesShell({ expenses, categories, allCategories, role }: Exp
         </div>
       </div>
 
+      {editing ? (
+        <EditExpenseModal
+          // La clave reinicia el formulario si se abre otro gasto.
+          key={editing.id}
+          expense={editing}
+          categories={categories}
+          onClose={() => setEditing(null)}
+          onUpdated={(expense) => {
+            setExpenseRecords((current) => upsertExpense(current, expense));
+            // Si cambió a una fecha de otro mes, se muestra ese mes para que no "desaparezca".
+            setMonth((current) => (current ? expense.expenseDate.slice(0, 7) : null));
+          }}
+        />
+      ) : null}
       {voiding ? (
         <VoidExpenseModal
           expense={voiding}

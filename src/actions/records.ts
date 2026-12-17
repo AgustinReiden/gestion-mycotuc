@@ -26,7 +26,7 @@ const BUNDLE_SELECT =
 const CATEGORY_SCALE_SELECT =
   "id, category_id, is_active, product_categories(name, is_active), category_price_scale_tiers(id, min_qty, price, mode), category_price_scale_excluded_products(product_id)";
 const EXPENSE_SELECT =
-  "id, expense_date, concept, amount, source, notes, linked_purchase_id, voided_at, void_reason, created_at, expense_categories(name), purchases(contacts(name))";
+  "id, expense_date, concept, category_id, amount, source, notes, linked_purchase_id, voided_at, void_reason, created_at, expense_categories(name), purchases(contacts(name))";
 const PURCHASE_SELECT =
   "id, purchase_date, total_amount, notes, voided_at, void_reason, created_at, contacts(name)";
 const PRODUCTION_BATCH_SELECT =

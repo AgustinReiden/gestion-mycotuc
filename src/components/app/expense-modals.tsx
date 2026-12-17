@@ -3,12 +3,49 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { saveExpenseCategoryAction, voidExpenseAction } from "@/actions/expenses";
 import { ActionNotice } from "@/components/forms/action-notice";
+import { ExpenseForm } from "@/components/forms/expense-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput, TextareaInput } from "@/components/ui/fields";
 import { Modal } from "@/components/ui/modal";
-import type { ExpenseRecord, ProductCategoryRecord } from "@/lib/domain";
+import type { ExpenseRecord, LookupOption, ProductCategoryRecord } from "@/lib/domain";
 import { formatCurrency } from "@/lib/utils";
+
+export function EditExpenseModal({
+  expense,
+  categories,
+  onClose,
+  onUpdated,
+}: {
+  expense: ExpenseRecord;
+  categories: LookupOption[];
+  onClose: () => void;
+  onUpdated: (expense: ExpenseRecord) => void;
+}) {
+  // Si la categoría del gasto se desactivó después, se sigue mostrando para no perderla al editar.
+  const options: LookupOption[] =
+    expense.categoryId && !categories.some((category) => category.id === expense.categoryId)
+      ? [{ id: expense.categoryId, name: `${expense.categoryName ?? "Categoría"} (inactiva)` }, ...categories]
+      : categories;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Editar gasto"
+      description="Los cambios se reflejan en el tablero y los reportes."
+    >
+      <ExpenseForm
+        categories={options}
+        expense={expense}
+        onSuccess={(updated) => {
+          onUpdated(updated);
+          onClose();
+        }}
+      />
+    </Modal>
+  );
+}
 
 export function VoidExpenseModal({
   expense,
