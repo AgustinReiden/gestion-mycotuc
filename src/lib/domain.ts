@@ -162,6 +162,7 @@ export type ExpenseRecord = {
   id: string;
   expenseDate: string;
   concept: string;
+  categoryId: string | null;
   categoryName: string | null;
   amount: number;
   source: "manual" | "purchase";

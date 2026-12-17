@@ -118,6 +118,10 @@ export const expenseFormSchema = z.object({
   notes: optionalTrimmedString,
 });
 
+export const expenseUpdateSchema = expenseFormSchema.extend({
+  id: z.string().uuid(),
+});
+
 const optionalUuid = z
   .union([z.string().uuid(), z.literal("")])
   .nullish()

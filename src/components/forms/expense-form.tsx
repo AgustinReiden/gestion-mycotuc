@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState, useTransition } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
-import { createExpenseAction } from "@/actions/expenses";
+import { createExpenseAction, updateExpenseAction } from "@/actions/expenses";
 import { ActionNotice } from "@/components/forms/action-notice";
 import { Button } from "@/components/ui/button";
 import { Field, SelectInput, TextInput, TextareaInput } from "@/components/ui/fields";
@@ -16,11 +16,24 @@ import { todayISO } from "@/lib/utils";
 type ExpenseFormValues = z.input<typeof expenseFormSchema>;
 
 type ExpenseFormProps = {
+  /** Categorías que se pueden elegir (al editar, incluye la del gasto aunque esté inactiva). */
   categories: LookupOption[];
+  /** Si viene, el formulario edita ese gasto manual en lugar de crear uno nuevo. */
+  expense?: ExpenseRecord;
   onSuccess: (expense: ExpenseRecord) => void;
 };
 
-function getDefaultValues(categories: LookupOption[]): ExpenseFormValues {
+function getDefaultValues(categories: LookupOption[], expense?: ExpenseRecord): ExpenseFormValues {
+  if (expense) {
+    return {
+      concept: expense.concept,
+      expenseDate: expense.expenseDate,
+      categoryId: expense.categoryId ?? categories[0]?.id ?? "",
+      amount: expense.amount,
+      notes: expense.notes ?? "",
+    };
+  }
+
   return {
     concept: "",
     expenseDate: todayISO(),
@@ -30,13 +43,14 @@ function getDefaultValues(categories: LookupOption[]): ExpenseFormValues {
   };
 }
 
-export function ExpenseForm({ categories, onSuccess }: ExpenseFormProps) {
+export function ExpenseForm({ categories, expense, onSuccess }: ExpenseFormProps) {
   const [pending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; message: string } | null>(null);
+  const isEditing = Boolean(expense);
   const hasCategories = categories.length > 0;
   const form = useForm<ExpenseFormValues>({
     resolver: zodResolver(expenseFormSchema),
-    defaultValues: getDefaultValues(categories),
+    defaultValues: getDefaultValues(categories, expense),
   });
 
   const selectedCategoryId = useWatch({
@@ -72,10 +86,14 @@ export function ExpenseForm({ categories, onSuccess }: ExpenseFormProps) {
 
           setFeedback(null);
           startTransition(async () => {
-            const result = await createExpenseAction(values);
+            const result = expense
+              ? await updateExpenseAction({ ...values, id: expense.id })
+              : await createExpenseAction(values);
             if (result.success && result.data) {
               onSuccess(result.data);
-              form.reset(getDefaultValues(categories));
+              if (!isEditing) {
+                form.reset(getDefaultValues(categories));
+              }
               return;
             }
 
@@ -170,7 +188,7 @@ export function ExpenseForm({ categories, onSuccess }: ExpenseFormProps) {
 
       <div className="sheet-actions flex items-center justify-end gap-2">
         <Button type="submit" size="lg" busy={pending} disabled={!hasCategories}>
-          Registrar gasto
+          {isEditing ? "Guardar cambios" : "Registrar gasto"}
         </Button>
       </div>
     </form>

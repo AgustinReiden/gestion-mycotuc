@@ -196,7 +196,7 @@ const getExpensesRecordsData = cache(async () =>
       const { data, error } = await supabase
         .from("expenses")
         .select(
-          "id, expense_date, concept, amount, source, notes, linked_purchase_id, voided_at, void_reason, created_at, expense_categories(name), purchases(contacts(name))",
+          "id, expense_date, concept, category_id, amount, source, notes, linked_purchase_id, voided_at, void_reason, created_at, expense_categories(name), purchases(contacts(name))",
         )
         .order("expense_date", { ascending: false })
         .order("created_at", { ascending: false });

@@ -94,6 +94,7 @@ export type ExpenseRow = Pick<
   | "id"
   | "expense_date"
   | "concept"
+  | "category_id"
   | "amount"
   | "source"
   | "notes"
@@ -317,6 +318,7 @@ export function mapExpense(record: ExpenseRow): ExpenseRecord {
     id: String(record.id ?? ""),
     expenseDate: String(record.expense_date ?? ""),
     concept: String(record.concept ?? ""),
+    categoryId: record.category_id ?? null,
     categoryName: record.expense_categories?.name ?? null,
     amount: toNumber(record.amount),
     source: record.source ?? "manual",
